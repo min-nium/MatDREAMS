@@ -1,5 +1,13 @@
 # Public presentation preview
 
+## Static System Chart release
+
+The main website links to the [public System Chart](https://min-nium.github.io/MatDREAMS/system-chart/). The Chart uses the existing 118-element explorer and a versioned public export of the RHEAv2 graph index. It serves source-specific evidence locations and publisher links from paper partitions. The release includes the 500-repeat retrospective research results and figures.
+
+The Pages workflow audits the presentation application and then authenticates the separate Chart release against `public-system-chart/release.json`. Only the declared Chart files are installed in `dist/system-chart`. The two applications run without a research backend. The public data retains provisional review status and source provenance at the page and bounding-box level. Original PDFs, verbatim quotations and access-controlled Drive links stay in the research workspace.
+
+The following sections describe the original presentation application and its narrower asset audit.
+
 The public website is an explanatory preview at the intended project-site URL:
 `https://min-nium.github.io/MatDREAMS/`. Availability must be checked after an
 actual deployment; a successful build alone does not establish a live website.

@@ -133,7 +133,7 @@ export function App() {
           MatDREAMS is in active development. The homepage tetrahedron is a conceptual diagram of
           the materials paradigm, not a result derived from research data.
         </p>
-        <p className="label-sm">No public research graph is loaded</p>
+        <a className="label-sm" href={`${import.meta.env.BASE_URL}system-chart/`}>Public System Chart</a>
       </footer>
     </ResearchProvider>
   )

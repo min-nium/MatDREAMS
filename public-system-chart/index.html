@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"><link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Evidence-supported MatDREAMs Processing–State–Property–Performance System Chart">
+  <title>MatDREAMs · Composition Explorer · System Chart v0.3</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <a class="brand" href="./" aria-label="MatDREAMs System Chart 홈"><span class="brand-mark" aria-hidden="true">M<span>•</span></span><span>MatDREAMs<small>SCIENTIFIC SYSTEM CHART</small></span></a>
+    <div class="header-caption">재료의 연결을 탐색하고,<br><strong>근거로 돌아갑니다.</strong></div>
+    <div class="header-actions"><span class="storage-badge" id="storageBadge"><i></i>Public Corpus Preview</span><a class="button subtle export" id="exportButton" href="./data/index.json" download="matdreams-corpus-chart-view.json"><span aria-hidden="true">↓</span> 탐색 색인 내보내기</a></div>
+  </header>
+  <section class="summarybar" aria-label="전체 그래프 요약">
+    <div class="summary-title"><span class="eyebrow">EVIDENCE AT A GLANCE</span><strong>개념은 함께, 실험 기록은 구분합니다</strong></div>
+    <div class="stat"><strong id="totalNodes">—</strong><span>원본 노드 언급</span></div>
+    <div class="stat"><strong id="conceptCount">—</strong><span>정규 개념</span></div>
+    <div class="stat"><strong id="instanceCount">—</strong><span>보존 인스턴스</span></div>
+    <div class="stat"><strong id="totalEdges">—</strong><span>원본 관계</span></div>
+    <div class="stat"><strong id="acceptedCount">—</strong><span>인간 승인 관측</span></div>
+    <div class="stat provisional"><strong id="provisionalCount">—</strong><span>잠정 관계</span></div>
+    <div class="dataset-note"><span id="snapshotLabel">Drive 스냅샷을 불러오는 중</span><small>연결은 인과성을 자동으로 뜻하지 않습니다.</small></div>
+  </section>
+  <section class="composition-explorer" aria-label="Preview 데이터 범위">
+      <p><a href="../">MatDREAMS home</a> · <a href="./results/">Research results</a></p><p>Public preview. Evidence cards provide publisher links and locations in the cited paper.</p><p id="corpusCoverage" class="dataset-note" aria-live="polite">검증된 체크포인트를 불러오는 중</p>
+      
+      
+    </section>
+    <section class="composition-explorer" id="compositionExplorer" aria-label="주기율표 조성 탐색">
+    <header class="composition-heading"><div><span class="eyebrow">COMPOSITION EXPLORER · 118 ELEMENTS</span><h1>원소에서 시작해, 논문의 근거로</h1><p>녹는점은 색상으로, 등록 논문 빈도는 채도로 읽습니다. 원소를 선택하면 해당 조성을 포함한 논문의 그래프가 표시됩니다.</p></div><div class="corpus-badge"><strong id="indexedPaperCount">—</strong><span>등록 과학 논문<br><small>Drive PDF 전체 수와 별개</small></span></div></header>
+    <div class="composition-grid"><div class="periodic-main">
+      <div class="periodic-scroll" id="periodicScroll" role="region" aria-label="118개 원소 주기율표. 좁은 화면에서는 가로로 스크롤하세요." tabindex="0"><div id="periodicTable" class="periodic-table" role="group" aria-label="주기율표 원소 선택"></div></div>
+      <div class="periodic-legends"><section aria-label="녹는점 색상 범례"><h3>색상 · 순수 원소 녹는점 <span>K</span></h3><div class="melting-gradient" id="meltingGradient"></div><div class="legend-endpoints"><span id="meltingMin">낮음</span><span>금속 · 고정 전체 참조 범위</span><span id="meltingMax">높음</span></div><div class="family-legend"><span><i class="nonmetal-swatch"></i>비금속 · 파랑</span><span><i class="metalloid-swatch"></i>준금속 · 보라</span><span><i class="missing-swatch"></i>미제공</span><span>† 조건 의존</span></div></section><section aria-label="논문 빈도 채도 범례"><h3>채도 · 서로 다른 등록 논문 수</h3><div class="frequency-swatches" id="frequencyLegend"></div><p>log(1 + n) / log(1 + N) · 논문당 원소별 최대 1회<br>필터 후에도 전체 등록 논문 기준을 유지합니다.</p></section></div>
+    </div><aside class="element-inspector" id="elementDetails" aria-live="polite"><span class="eyebrow">ELEMENT REFERENCE</span><h2>원소를 선택하세요</h2><p>원소의 순수 녹는점과 데이터 출처, 근거가 있는 조성 및 논문 수를 확인합니다.</p><p class="element-caution">순수 원소의 녹는점은 합금의 녹는점이나 공정 온도를 뜻하지 않습니다.</p></aside></div>
+    <div class="element-filterbar"><div class="element-mode" role="group" aria-label="원소 결합 방식"><button type="button" id="elementAnd" class="active" aria-pressed="true">AND · 같은 조성</button><button type="button" id="elementOr" aria-pressed="false">OR · 하나 이상</button></div><div class="element-chips" id="elementChips" aria-label="선택한 원소"><span class="no-element-selection">원소를 선택해 논문을 좁혀보세요</span></div><button type="button" id="clearElements" class="text-button" disabled>원소 선택 해제</button><a class="graph-jump" href="#systemGraph">그래프 보기</a></div>
+    <div class="composition-results" id="compositionResults"><div><strong><span id="matchingPaperCount">—</span>개 논문 <span class="result-separator">/</span> <span id="matchingCompositionCount">—</span>개 조성 기록</strong><p id="compositionScope">논문 단위 보기 · 후보 범위는 일치 논문의 전체 근거입니다. 아래 재료·시편·상태 필터가 표시 범위를 추가로 좁힙니다.</p></div><details class="matching-papers" id="matchingPapers"><summary>일치 논문과 조성 보기</summary><div id="matchingPaperList"></div></details></div>
+    <div id="compositionEmpty" class="composition-empty" hidden>선택한 원소를 포함하는 근거 있는 공통 조성이 없습니다. AND / OR 모드를 바꾸거나 원소 선택을 해제하세요.</div>
+    <section class="index-review" aria-label="미해결 조성 색인 검토"><div class="index-review-summary"><strong>조성 색인 검토</strong><span>부분·미해결 <b id="unresolvedCompositionCount">—</b>개</span><span>원소 구성 확인·분율 미해결 <b id="unresolvedFractionCount">—</b>개</span><small>원본 기록 유지 · 자동 승인 없음</small></div><details id="unresolvedCompositionReview"><summary>원본 표현·시편·판정 근거와 제한사항 열기</summary><div id="indexReviewList"></div></details></section>
+    <details class="reference-metadata"><summary>데이터 출처·범위·정규화 정책</summary><div id="referenceMetadata"></div><p>원소 필터는 보기 연산입니다. 원본 조성, 시편, 승인 상태, 근거, 정규 개념 및 관계 방향을 보존하며 새로운 과학적 연결을 만들지 않습니다. Literature-only 비교 조성은 기본 실험 조성 빈도에 합산하지 않습니다.</p></details>
+  </section>
+  <main class="workspace" id="systemGraph">
+    <aside class="explorer panel" aria-label="그래프 탐색 설정">
+      <div class="panel-top"><span class="eyebrow">EXPLORE</span><button id="resetFilters" class="text-button" type="button">초기화</button></div>
+      <h1>System Chart <small>v0.3</small></h1>
+      <p class="muted intro">같은 개념과 다른 실험을 구분하고,<br>연결의 과학적 의미를 확인하세요.</p>
+      <div class="mode-switch" role="group" aria-label="탐색 모드"><button type="button" id="beginnerMode" class="active" aria-pressed="true">Beginner</button><button type="button" id="expertMode" aria-pressed="false">Expert</button></div>
+      <p id="modeHint" class="mode-hint">재료계를 선택해 문헌에 기록된 연결을 탐색합니다.</p>
+      <label class="field">논문 <span>SOURCE</span><select id="corpusSource"><option value="">모든 논문</option></select></label>
+      <label class="field">재료계 <span>MATERIAL SYSTEM</span><select id="materialFilter"><option value="">모든 재료계</option></select></label>
+      <label class="field">시편 / 조성 <span>SPECIMEN</span><select id="specimenFilter"><option value="">모든 시편</option></select></label>
+      <label class="field"><span id="propertyLabel">물성 / 성능</span><select id="propertyFilter"><option value="">모든 물성 / 성능</option></select></label>
+      <label class="field">노드 검색<div class="search-wrap"><span aria-hidden="true">⌕</span><input id="searchInput" type="search" placeholder="조성, 공정, 물성 검색" autocomplete="off"></div></label>
+      <p id="reviewEventSummary"></p><p id="llmRelationCounts"></p><label class="field">관계 검토 상태<select id="reviewOriginFilter"><option value="">전체</option><option value="human_approved">Human-approved</option><option value="gpt_confirmed">GPT-confirmed with scope</option><option value="gpt_hold">GPT-hold</option><option value="correction_proposed">Correction proposed</option><option value="unsupported">Unsupported by source</option><option value="gpt_assessed">Machine assessed · provisional</option><option value="provisional">Provisional</option></select></label><button class="button" id="reloadReviews">검토 상태 새로 읽기</button><label class="review-toggle"><input type="checkbox" id="hideRejected">기각 관계 숨기기 (원본은 보존)</label><fieldset class="status-filters"><legend>근거 상태</legend><label><input id="validatedFilter" type="checkbox" checked><span class="status-symbol validated"></span><span>인간 승인 구조 연결</span><span class="filter-count" id="validatedFilterCount">—</span></label><label><input id="provisionalFilter" type="checkbox" checked><span class="status-symbol provisional"></span><span>잠정 구조 / 연관</span><span class="filter-count" id="provisionalFilterCount">—</span></label></fieldset>
+      <div class="reliability-note"><strong>인과 검증 <span id="causalCount">0</span></strong><p>인간 승인은 기존 구조적 연결에 한정됩니다. 정규화는 과학적 승인이 아닙니다.</p></div>
+      <div class="type-key"><span class="eyebrow">NODE TYPES</span><div><i class="composition"></i>Composition<span>조성</span></div><div><i class="processing"></i>Processing<span>공정</span></div><div><i class="state"></i>State<span>상태</span></div><div><i class="property"></i>Property<span>물성</span></div><div><i class="performance"></i>Performance<span>성능</span></div></div>
+      <div class="integrity-note"><span aria-hidden="true">◇</span><p>존재하는 근거만 연결합니다.<br>비어 있는 단계와 부분 경로도 그대로 표시합니다.</p></div>
+      <details class="legacy-catalog" id="legacyCatalog" hidden><summary>Legacy 용어·관계 <span id="legacyCount"></span></summary><p>미검증 역사 분류입니다.<br>그래프 근거와 별도로 보존합니다.</p><div id="legacyContent"></div></details>
+    </aside>
+    <section class="graph-section" aria-label="인터랙티브 시스템 그래프">
+      <div class="graph-topbar"><div><span class="eyebrow" id="viewModeLabel">MATERIAL EXPLORER</span><h2 id="viewTitle">기록을 불러오는 중</h2></div><span id="viewCount" class="count-pill">—</span></div>
+      <nav class="science-nav" aria-label="과학 검토 보기">
+        <button id="instanceView" class="active" type="button" aria-pressed="true">실험 인스턴스</button>
+        <button id="conceptView" type="button" aria-pressed="false">개념 묶음 <span id="conceptNavCount">—</span></button>
+        <button id="reviewView" type="button" aria-pressed="false">관계 검토 <span id="reviewNavCount">—</span></button>
+      </nav>
+      <div class="path-toolbar" id="pathToolbar"><label for="pathSelect">문헌 경로 강조</label><select id="pathSelect"><option value="">경로 선택 · 인과 검증과 별개</option></select><button type="button" id="pathDetails" class="text-button" disabled>경로 감사 보기</button></div>
+      <div id="pathBanner" class="path-banner" hidden></div>
+      <section id="conceptPanel" class="science-panel" hidden aria-label="정규 개념과 원본 실험 인스턴스">
+        <div class="science-panel-heading"><span class="eyebrow">CANONICAL CONCEPTS · DISTINCT INSTANCES</span><h2>같은 용어가 같은 실험은 아닙니다</h2><p>개념을 펼쳐 출처·시편·조건이 다른 기록을 확인하세요. 개념을 공유해도 실험 간 관계는 생성되지 않습니다.</p></div>
+        <div class="catalog-controls"><label>개념 검색<input id="conceptSearch" type="search" placeholder="Arc melting, grain size…"></label><label>유형<select id="conceptType"><option value="">모든 유형</option><option>Composition</option><option>Processing</option><option>State</option><option>Property</option><option>Performance</option><option>Other</option><option>Relation</option></select></label></div>
+        <div class="concept-metrics" id="normalizationMetrics"></div>
+        <div class="concept-grid" id="conceptList"></div>
+        <details class="normalization-queue"><summary>모호한 정규화 · 인간 검토 대기 <span id="ambiguityCount">—</span></summary><div id="ambiguityList"></div></details>
+      </section>
+      <section id="reviewPanel" class="science-panel" hidden aria-label="과학 관계 검토 대기열">
+        <div class="science-panel-heading"><span class="eyebrow">STRATIFIED SCIENTIFIC REVIEW</span><h2>원문과 적용 범위를 확인하는 검토</h2><p id="reviewIntro">기존 인간 승인 5개를 포함하는 The public corpus includes provisional findings and source references. Independent human review is pending.</p></div>
+        <div id="auditSummary" class="audit-summary"></div>
+        <label class="review-filter">관계 분류<select id="reviewCategory"><option value="">모든 분류</option></select></label>
+        <div id="reviewList" class="review-list"></div>
+      </section>
+      <div id="graphCanvas" class="graph-canvas" tabindex="0" aria-label="그래프. 마우스 휠로 확대, 빈 공간을 드래그하여 이동합니다.">
+        <svg id="graphSvg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="근거 기반 PSPP 그래프"><defs><marker id="arrowValidated" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#62a9ad"/></marker><marker id="arrowProvisional" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#ac8750"/></marker></defs><g id="world"></g></svg>
+        <div id="loadingState" class="canvas-message"><div class="spinner"></div><strong>문헌 체크포인트를 불러오고 있습니다</strong><p>검증된 버전 스냅샷을 준비합니다.</p></div>
+        <div id="emptyState" class="canvas-message" hidden><span class="empty-symbol">∅</span><strong>이 조건에 해당하는 기록이 없습니다</strong><p>필터를 바꾸거나 다른 물성을 선택하세요.</p><button id="emptyReset" type="button" class="button">필터 초기화</button></div>
+        <div id="errorState" class="canvas-message" hidden><span class="empty-symbol">!</span><strong>그래프를 불러오지 못했습니다</strong><p id="errorText"></p><button id="retryButton" class="button" type="button">다시 불러오기</button></div>
+        <div class="graph-legend"><span style="color:#c7afff">보라 · GPT 범위 내 확인 (인간 승인 아님)</span><span class="review-approved-legend">민트 · 범위별 새 승인</span><span>주황 · 보류/수정 요청</span><span>빨강 · 기각 (기본 표시)</span><span><i class="solid-line"></i>인간 승인 구조 연결</span><span><i class="dashed-line"></i>잠정 구조 / 연관</span><span><i class="issue-symbol"></i>미해결 / 검토 필요</span></div>
+        <div class="graph-controls"><button id="zoomOut" type="button" aria-label="축소" title="축소">−</button><span id="zoomLabel">100%</span><button id="zoomIn" type="button" aria-label="확대" title="확대">+</button><span class="control-divider"></span><button id="fitGraph" type="button" aria-label="전체 그래프 맞춤" title="전체 그래프 맞춤">⊡</button></div>
+        <div id="graphHint" class="graph-hint">휠로 확대 · 드래그로 이동 · 노드 / 관계를 선택해 근거 확인</div>
+      </div>
+      <div class="graph-footer"><span><i></i>원본 기록 보존 · 새 LLM 추출 없음</span><span id="partialNotice">PSPP 경로의 빈 단계는 추론으로 채우지 않습니다.</span></div>
+    </section>
+    <aside class="inspector panel" aria-label="선택 항목의 근거와 출처"><div class="panel-top"><span class="eyebrow">EVIDENCE INSPECTOR</span><button id="clearSelection" type="button" class="text-button" hidden>선택 해제</button></div><div id="inspectorContent"><div class="inspector-empty"><div class="evidence-icon" aria-hidden="true">⌖</div><h2>연결 뒤의 근거</h2><p>노드 또는 관계를 선택하면<br>원문 기록, 승인 상태, 측정 조건과<br>출처를 확인할 수 있습니다.</p><div class="inspector-guide"><span>01</span><p>재료계 또는 원하는 물성 선택</p><span>02</span><p>그래프의 노드와 관계 탐색</p><span>03</span><p>기록과 원문 근거 확인</p></div></div></div></aside>
+  </main>
+  <div class="sr-only" id="announcement" role="status" aria-live="polite"></div>
+</body>
+</html>

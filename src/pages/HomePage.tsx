@@ -108,6 +108,9 @@ export function HomePage() {
             MatDREAMS organises materials-science terminology and the evidence connecting it, one
             material system at a time. Select a corner of the framework to read it.
           </p>
+          <a className="control" href={`${import.meta.env.BASE_URL}system-chart/`}>
+            Explore the System Chart
+          </a>
 
           <Tetrahedron
             activeIndex={activeIndex}

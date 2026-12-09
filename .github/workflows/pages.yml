@@ -33,6 +33,8 @@ jobs:
         run: npm run check
       - name: Audit the complete public artifact
         run: node tools/audit-public-build.mjs
+      - name: Verify and install the public System Chart
+        run: node tools/install-system-chart.mjs
       - name: Upload only audited production files
         uses: actions/upload-pages-artifact@v4
         with:
