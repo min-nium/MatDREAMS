@@ -336,7 +336,7 @@ function initializeMatdreamsChart() {
         const page = e.page_number || e.page;
         return `<div class="evidence-card"><strong>PDF page ${escaped(page)}</strong><p>${escaped(e.locator)} · ${escaped(e.bbox)}</p></div>`;
       }).join("");
-      const conditions = detail.conditions.map(c => dataList({[c.kind]: c.raw})).join("");
+      const conditions = detail.conditions.map(c => dataList({[c.kind]: c.status})).join("");
       panel.innerHTML = `<span class="detail-type">${escaped(kind === "edge" ? record.relation : record.type)}</span><h2 class="detail-heading">${escaped(original.label || original.predicate_raw || original.relation)}</h2>
         <p class="badge provisional">PROVISIONAL · 별도 모델 평가</p>
         <p>인간 검토 미실시 · 개별 시편 동일성 미확인 · 물리적 검증 미실시</p>
