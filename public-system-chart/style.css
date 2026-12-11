@@ -27,3 +27,35 @@
 
 /* Keep the review filter and optional visibility toggle on separate rows. */
 #reloadReviews{display:flex;width:100%;margin:12px 0}.review-toggle{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.6;color:var(--muted);margin:13px 0 20px}.review-toggle input{flex:0 0 auto;margin:3px 0 0}#reviewOriginFilter{width:100%}
+
+/* A checked permalink uses the ordinary graph, evidence inspector and PDF reader. */
+.checked-demo > header, .checked-demo > .summarybar, .checked-demo > .composition-explorer,
+.checked-demo .workspace > .explorer, .checked-demo .graph-legend {display:none}
+.checked-demo .workspace {display:grid;grid-template-columns:minmax(0,2.15fr) minmax(300px,1fr);height:100vh;min-height:0;max-width:none;margin:0;gap:0}
+.checked-demo .graph-section {min-height:0}
+.checked-demo .graph-canvas {flex:1;min-height:280px}
+.checked-demo .inspector {max-height:100vh;overflow:auto}
+.checked-demo .inspector h2 {line-height:1.16}
+.checked-demo .graph-topbar {padding:20px 24px}
+.checked-demo .graph-topbar h2 {font-size:22px;line-height:1.25}
+.checked-demo .node-title {font-size:16px}
+.checked-demo .edge-path {stroke-width:2.4px}
+.checked-demo .edge.dim {opacity:.17}
+.checked-demo .node.dim {opacity:.4}
+.checked-result {border-left:3px solid #e3b777;padding:5px 14px 12px;background:#192a36;margin-bottom:18px}
+.checked-result h2 {font-size:22px}
+.checked-result p,.checked-demo .inspector p {font-size:16px;line-height:1.5}
+.checked-result a {display:block;color:#8fe9e5;font-size:15px;font-weight:650}
+.checked-demo .instance-row {margin-bottom:8px}
+@media(max-width:760px){.checked-demo .workspace {display:block;height:auto}.checked-demo .graph-canvas {height:55vh}.checked-demo .inspector {max-height:none}}
+.checked-demo .edge.provisional .edge-path {stroke:#e5bd77;stroke-width:2.8;opacity:.95;stroke-dasharray:6 4}
+.checked-demo .edge:not(.provisional) .edge-path {stroke:#79cbc7;stroke-width:2.8;opacity:.95}
+.checked-demo .node .node-title {font-size:18px;font-weight:650;fill:#ecf5fb}
+.checked-demo .node .node-meta {font-size:11px;fill:#b5cbd4}
+.checked-demo .lane-label {font-size:15px;fill:#c4d9e4}
+.checked-demo .lane-subtitle {fill:#9fb5c2}
+.checked-demo .inspector h3 {margin:24px 0 12px;color:#cee1e9}
+.checked-demo .inspector .instance-row {width:100%;text-align:left;border:1px solid #37505e;padding:12px 14px;background:#152731;display:grid;gap:5px}
+.checked-demo .instance-row strong {font-size:16px;color:#d8e9ee}
+.checked-demo .instance-row small {font-size:13px;color:#b4c9cf}
+.checked-demo .inspector .instance-row:hover {border-color:#86d5ce}

@@ -31,7 +31,7 @@ function initializeMatdreamsChart() {
   const TYPE_KO = { Composition: "조성", Processing: "공정", State: "상태", Property: "물성", Performance: "성능", Other: "기타 맥락" };
   const COLORS = { Composition: "#76d9d3", Processing: "#8aa9e8", State: "#ba9ce4", Property: "#e3b777", Performance: "#eb99a3", Other: "#a1adb6" };
   const state = { view: "instances", path: null, concepts: new Map(), audits: new Map(), packets: new Map(), paths: new Map(), graph: null, nodes: new Map(), edges: new Map(), evidence: new Map(), sources: new Map(), specimens: new Map(), conditions: new Map(), mode: "beginner", selected: null, filtered: [], filteredEdges: [], positions: new Map(), tx: 20, ty: 40, scale: 1, bounds: { width: 1200, height: 500 }, drag: null };
-  const emptyInspector = $("inspectorContent").innerHTML;
+  let emptyInspector = $("inspectorContent").innerHTML;
   const composition = {selected: new Set(), mode: "AND", elements: new Map(), index: null, reference: null, matches: [], paperIDs: new Set(), focus: "W"};
   const records = (v) => Array.isArray(v) ? v : Object.entries(v || {}).map(([id, item]) => typeof item === "object" && item ? { id, ...item } : { id, value: item });
   const ids = (v) => v == null ? [] : Array.isArray(v) ? v : [v];
@@ -104,6 +104,79 @@ function initializeMatdreamsChart() {
     for (let i = 0; i < queue.length; i++) for (const n of neighbors.get(queue[i]) || []) if (!found.has(n)) { found.add(n); queue.push(n); }
     return found;
   }
+  function groupedView() { return state.view === "concepts" && !!state.graph?.corpus_preview; }
+  function projectedId(node) {
+    const identity = node.display_concept_id || node.canonical_concept_id;
+    const scope = ($("corpusSource").value || !identity) ? node.source_ids : [];
+    return JSON.stringify([scope, node.type, identity || node.id]);
+  }
+  function projectConcepts(nodes, edges) {
+    const groups = new Map(), membership = new Map();
+    for (const n of nodes) {
+      const id = projectedId(n);
+      membership.set(n.id, id);
+      if (!groups.has(id)) groups.set(id, {id, type:n.type, label:n.canonical_name || n.label, members:[],
+        papers:new Set(), claims:new Set(), locations:new Set(), reviews:new Set(), incident:[]});
+      const group = groups.get(id);
+      if (state.demo?.labels?.[n.canonical_name]) group.label = state.demo.labels[n.canonical_name];
+      group.members.push(n);
+      n.source_ids.forEach(k => group.papers.add(k));
+      addSupport(group, n);
+    }
+    function addSupport(group, row) {
+      (row.claim_ids || []).forEach(k => group.claims.add(k));
+      (row.evidence_ids || []).forEach(k => group.locations.add(state.graph.evidence_locations?.[k] || k));
+      group.reviews.add(row.review_display?.status || row.status || "unknown");
+    }
+    const links = edges.map(e => {
+      const link = {...e, source:membership.get(e.source), target:membership.get(e.target)};
+      for (const id of new Set([link.source, link.target])) {
+        const g = groups.get(id);
+        g.incident.push(e);
+        addSupport(g, e);
+        if (e.id.startsWith("revision:")) g.claims.add(e.id);
+      }
+      return link;
+    });
+    const names = new Map();
+    for (const g of groups.values()) {
+      const key = JSON.stringify([g.type,g.label]);
+      if (!names.has(key)) names.set(key, []);
+      names.get(key).push(g);
+      g.status = g.reviews.size > 1 ? "mixed" : [...g.reviews][0];
+    }
+    for (const matches of names.values()) if (matches.length > 1) {
+      for (const g of matches) {
+        const n = g.members[0];
+        g.qualifier = n.display_qualifier || [n.specimen_id || n.source_ids.join(", "), n.label === g.label ? "" : n.label].filter(Boolean).join(" · ");
+        if (matches.some(other => other !== g && other.members[0].label === n.label && other.members[0].specimen_id === n.specimen_id))
+          g.qualifier += " · " + (n.canonical_concept_id || n.id).split(":").at(-1);
+      }
+    }
+    return {groups, links, membership};
+  }
+  function showConceptGroup(id) {
+    const g = state.projection?.groups.get(id);
+    if (!g) return;
+    state.selected = {kind:"group", id};
+    $("clearSelection").hidden = false;
+    const name = nodeId => {const n=state.nodes.get(nodeId); return n.canonical_name || n.label;};
+    const demo = state.demo;
+    const edges = g.incident.map(e => {
+      const note = demo?.relations[e.id];
+      return `<button class="instance-row" data-group-edge="${escaped(e.id)}"><strong>${escaped(note?.label || (name(e.source)+" → "+name(e.target)))}</strong><small>${escaped(note?.kind || e.relation)} · ${escaped(note?.locator || e.review_display?.status || e.status)}${g.papers.size > 1 ? " · " + escaped(e.source_ids.join(", ")) : ""}</small></button>`;
+    }).join("");
+    const members = g.members.map(n => `<button class="instance-row" data-group-member="${escaped(n.id)}"><span>${escaped(n.label)}</span><small>${escaped(n.id)}</small></button>`).join("");
+    const panel = $("inspectorContent");
+    panel.innerHTML = `<span class="detail-type">${escaped(g.type)} · ${demo ? "SOURCE-CHECKED SELECTION" : "CONCEPT"}</span><h2 class="detail-heading">${escaped(g.label)}</h2>
+      <p>${g.papers.size} paper${g.papers.size === 1 ? "" : "s"} · ${g.claims.size} identified claims · ${g.locations.size} source locations</p>
+      <section class="detail-section"><h3>Connected relations · ${g.incident.length}</h3>${edges || "No recorded relation"}</section>
+      <details><summary>Individual records · ${g.members.length}</summary>${members}</details>
+      <p class="small-note">Record review status · ${escaped([...g.reviews].join(" / "))}</p>`;
+    panel.querySelectorAll("[data-group-edge]").forEach(b => b.onclick = () => select("edge", b.dataset.groupEdge));
+    panel.querySelectorAll("[data-group-member]").forEach(b => b.onclick = () => select("node", b.dataset.groupMember));
+    highlight();
+  }
   function applyFilters() {
     if (!state.graph) return;
     const material = $("materialFilter").value, specimen = $("specimenFilter").value, property = $("propertyFilter").value, query = $("searchInput").value.trim().toLowerCase();
@@ -126,12 +199,28 @@ function initializeMatdreamsChart() {
       nodes = nodes.filter((n) => nearby.has(n.id));
     }
     nodeIds = new Set(nodes.map((n) => n.id)); edges = edges.filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target));
-    state.filtered = nodes; state.filteredEdges = edges;
+    state.projection = groupedView() ? projectConcepts(nodes, edges) : null;
+    state.filtered = state.projection ? [...state.projection.groups.values()] : nodes;
+    state.filteredEdges = state.projection?.links || edges;
     const title = forward || property ? state.nodes.get(forward || property)?.label : specimen ? state.specimens.get(specimen)?.label || state.specimens.get(specimen)?.name || specimen : material || "모든 재료계";
     $("viewTitle").textContent = short(title || "기록된 PSPP 연결", 75);
-    $("viewTitle").title = title || "";
+    if (state.demo) $("viewTitle").textContent = state.demo.title;
+    else if (state.graph.corpus_preview && !material && !specimen && !property && $("corpusSource").value)
+      $("viewTitle").textContent = state.sources.get($("corpusSource").value)?.title || $("corpusSource").value;
+    $("viewTitle").title = $("viewTitle").textContent;
     $("viewModeLabel").textContent = forward ? "FORWARD EVIDENCE EXPLORER" : state.mode === "expert" ? "BACKWARD EVIDENCE EXPLORER" : "MATERIAL EXPLORER";
     $("viewCount").textContent = `${nodes.length} 노드 · ${edges.length} 관계`;
+    if (groupedView()) {
+      $("conceptNavCount").textContent = state.filtered.length;
+      $("viewCount").textContent = `${state.filtered.length} concepts · ${edges.length} relations`;
+      $("viewModeLabel").textContent = state.demo ? "SOURCE-CHECKED SELECTION · PAPER " + state.demoPaper : "CONCEPT VIEW";
+    }
+    if ($("checkedExampleLink")) {
+      const pid = state.sources.get($("corpusSource").value)?.paper_id;
+      const available = !!state.graph.checked_examples?.[pid] && !state.demoRequested;
+      $("checkedExampleLink").hidden = !available;
+      if (available) $("checkedExampleLink").href = "?demo=" + encodeURIComponent(pid);
+    }
     const needsScope = state.graph.corpus_preview && !$("corpusSource").value && nodes.length > 240;
     if ($("corpusCoverage")) {
       $("emptyState").querySelector("strong").textContent = needsScope ? "논문이나 재료계를 선택하세요" : "이 조건에 해당하는 기록이 없습니다";
@@ -143,7 +232,7 @@ function initializeMatdreamsChart() {
     if (needsScope) {
       $("world").replaceChildren(); state.positions.clear();
     } else renderGraph();
-    if (state.selected) { const exists = state.selected.kind === "node" ? nodeIds.has(state.selected.id) : edges.some((e) => e.id === state.selected.id); if (!exists) clearSelection(); else highlight(); }
+    if (state.selected) { const exists = state.selected.kind === "group" ? state.projection?.groups.has(state.selected.id) : state.selected.kind === "node" ? nodeIds.has(state.selected.id) : edges.some((e) => e.id === state.selected.id); if (!exists) clearSelection(); else if (state.selected.kind === "group") showConceptGroup(state.selected.id); else highlight(); }
     announce(`${nodes.length}개 노드와 ${edges.length}개 관계가 표시됩니다.`);
   }
   function wrapLabel(label, max = 23, lines = 2) {
@@ -160,12 +249,16 @@ function initializeMatdreamsChart() {
   function renderGraph() {
     const world = $("world"); world.replaceChildren(); state.positions.clear();
     const types = state.graph.corpus_preview && state.filtered.some(n => n.type === "Other") ? [...TYPES, "Other"] : TYPES;
-    const lanes = types.map((type) => ({ type, nodes: state.filtered.filter((n) => n.type === type) }));
+    const visibleTypes = state.demo ? types.filter(t => state.filtered.some(n => n.type === t)) : types;
+    const lanes = visibleTypes.map((type) => ({ type, nodes: state.filtered.filter((n) => n.type === type) }));
     // Stabilize ordering by specimen, then accepted evidence first, then label.
     for (const lane of lanes) lane.nodes.sort((a, b) => clean(a.specimen_id).localeCompare(clean(b.specimen_id), "en", { numeric: true }) || (lane.type === "Processing" ? (a.process_order ?? Number.MAX_SAFE_INTEGER) - (b.process_order ?? Number.MAX_SAFE_INTEGER) : 0) || Number(isProvisional(a)) - Number(isProvisional(b)) || clean(a.label).localeCompare(clean(b.label), "en", { numeric: true }));
-    const laneW = 232, gap = 44, cardW = 204, cardH = 77, rowGap = 29, top = 125;
+    const laneW = groupedView() ? 250 : 232, gap = state.demo ? 62 : 44, cardW = laneW - 28;
+    const nodeLines = n => groupedView() ? wrapLabel(n.label, state.demo ? 18 : 23, 6) : wrapLabel(n.label, 20, 2);
+    const longest = Math.max(2, ...state.filtered.map(n => nodeLines(n).length + (n.qualifier ? 1 : 0)));
+    const cardH = groupedView() ? 47 + longest * 19 : 77, rowGap = 29, top = 125;
     const maxCount = Math.max(1, ...lanes.map((l) => l.nodes.length));
-    const height = Math.max(440, top + maxCount * (cardH + rowGap) + 22), width = lanes.length * (laneW + gap) - gap;
+    const height = Math.max(state.demo ? 330 : 440, top + maxCount * (cardH + rowGap) + 22), width = lanes.length * (laneW + gap) - gap;
     state.bounds = { width, height };
     const laneLayer = element("g", { class: "lanes" }, world);
     lanes.forEach((lane, i) => {
@@ -173,19 +266,34 @@ function initializeMatdreamsChart() {
       element("rect", { x, y: 0, width: laneW, height, rx: 12, class: "lane-bg" }, laneLayer);
       element("rect", { x: x + 16, y: 23, width: 6, height: 6, rx: 2, fill: COLORS[lane.type] }, laneLayer);
       textSVG(lane.type.toUpperCase(), { x: x + 30, y: 30, class: "lane-label" }, laneLayer);
-      textSVG(`${TYPE_KO[lane.type]} · ${lane.nodes.length}`, { x: x + 16, y: 54, class: "lane-subtitle" }, laneLayer);
+      textSVG(state.demo ? `${lane.nodes.length} concept${lane.nodes.length===1?"":"s"}` : `${TYPE_KO[lane.type]} · ${lane.nodes.length}`, { x: x + 16, y: 54, class: "lane-subtitle" }, laneLayer);
       if (!lane.nodes.length) {
         textSVG("근거 미포함", { x: x + laneW / 2, y: 185, "text-anchor": "middle", class: "lane-empty" }, laneLayer);
         textSVG("부분 경로를 그대로 표시", { x: x + laneW / 2, y: 207, "text-anchor": "middle", class: "lane-empty" }, laneLayer);
       }
-      lane.nodes.forEach((node, j) => state.positions.set(node.id, { x: x + 14, y: top + j * (cardH + rowGap), width: cardW, height: cardH, lane: i }));
+      lane.nodes.forEach((node, j) => state.positions.set(node.id, { x: x + 14, y: top + j * (cardH + rowGap) + (state.demo && maxCount === 1 ? (i % 2) * 65 : 0), width: cardW, height: cardH, lane: i }));
     });
     const edgeLayer = element("g", { class: "edges" }, world);
+    const ports = new Map();
+    function portKey(id, right) { return JSON.stringify([id,right]); }
+    function portY(id, right, end) {
+      const list = ports.get(portKey(id,right)), p = state.positions.get(id);
+      return p.y + p.height * (list.indexOf(end)+1) / (list.length+1);
+    }
+    for (const e of state.filteredEdges) {
+      const a=state.positions.get(e.source), b=state.positions.get(e.target);
+      if (!a || !b) continue;
+      for (const [id,right,end] of [[e.source,a.lane<=b.lane,e.id+"-out"],[e.target,a.lane>=b.lane,e.id+"-in"]]) {
+        const key=portKey(id,right);
+        if (!ports.has(key)) ports.set(key,[]);
+        ports.get(key).push(end);
+      }
+    }
     let skipLaneRoute = 0;
     for (const edge of state.filteredEdges) {
       const a = state.positions.get(edge.source), b = state.positions.get(edge.target); if (!a || !b) continue;
       const forward = a.lane < b.lane; const same = a.lane === b.lane;
-      let ax = a.x + (forward || same ? a.width : 0), bx = b.x + (forward ? 0 : b.width), ay = a.y + a.height / 2, by = b.y + b.height / 2;
+      let ax = a.x + (forward || same ? a.width : 0), bx = b.x + (forward ? 0 : b.width), ay = portY(edge.source, forward || same, edge.id+"-out"), by = portY(edge.target, !forward, edge.id+"-in");
       let d, labelX = (ax + bx) / 2, labelY = (ay + by) / 2 - 7;
       if (Math.abs(a.lane - b.lane) > 1) {
         // Skip-lane references travel through the empty header strip, never through a State card.
@@ -196,7 +304,7 @@ function initializeMatdreamsChart() {
       }
       else if (same) { const offset = 28 + Math.min(Math.abs(ay - by) / 6, 14); d = `M ${ax} ${ay} C ${ax + offset} ${ay}, ${bx + offset} ${by}, ${bx} ${by}`; }
       else { const bend = Math.max(40, Math.abs(bx - ax) * .48); d = `M ${ax} ${ay} C ${ax + (forward ? bend : -bend)} ${ay}, ${bx - (forward ? bend : -bend)} ${by}, ${bx} ${by}`; }
-      const group = element("g", { class: `edge llm-${edge.review_display?.status || "provisional"} review-${edge.human_review?.status || "pending"}${isProvisional(edge) ? " provisional" : ""}${edgeAudit(edge).unresolved ? " unresolved" : ""}`, "data-id": edge.id, tabindex: "0", role: "button", "aria-label": `${state.nodes.get(edge.source)?.label} → ${state.nodes.get(edge.target)?.label}, ${edge.label || edge.relation}, ${statusText(edge)}` }, edgeLayer);
+      const group = element("g", { class: `edge llm-${edge.review_display?.status || "provisional"} review-${edge.human_review?.status || "pending"}${isProvisional(edge) ? " provisional" : ""}${edgeAudit(edge).unresolved ? " unresolved" : ""}`, "data-id": edge.id, tabindex: "0", role: "button", "aria-label": `${(state.projection?.groups.get(edge.source) || state.nodes.get(edge.source))?.label} → ${(state.projection?.groups.get(edge.target) || state.nodes.get(edge.target))?.label}, ${edge.label || edge.relation}, ${statusText(edge)}` }, edgeLayer);
       element("path", { d, class: "edge-path", "marker-end": `url(#${isProvisional(edge) ? "arrowProvisional" : "arrowValidated"})` }, group);
       element("path", { d, class: "edge-hit" }, group);
       const title = element("title", {}, group); title.textContent = `${edge.label || edge.relation}\n${statusText(edge)} · 인과성은 별도 검증 대상`;
@@ -211,15 +319,16 @@ function initializeMatdreamsChart() {
       const group = element("g", { class: `node${isProvisional(node) ? " provisional" : ""}`, transform: `translate(${p.x},${p.y})`, "data-id": node.id, tabindex: "0", role: "button", "aria-label": `${node.type}: ${node.label}, ${statusText(node)}` }, nodeLayer);
       element("rect", { width: cardW, height: cardH, rx: 7, class: "node-box" }, group);
       element("rect", { x: 0, y: 17, width: 3, height: 41, rx: 1, class: "node-type-bar", fill: COLORS[node.type] || COLORS.State }, group);
-      const lines = wrapLabel(node.label, 20, 2);
-      lines.forEach((line, i) => textSVG(line, { x: 13, y: 24 + i * 18, class: "node-title" }, group));
-      element("circle", { cx: 16, cy: 62, r: 2.5, class: "node-status" }, group);
+      const lines = nodeLines(node);
+      lines.forEach((line, i) => textSVG(line, { x: 13, y: 24 + i * 19, class: "node-title" }, group));
+      if (node.qualifier) textSVG(short(node.qualifier, 28), {x:13,y:24+lines.length*18,class:"node-meta"}, group);
+      element("circle", { cx: 16, cy: cardH-15, r: 2.5, class: "node-status" }, group);
       const meta = isProvisional(node) ? "PROVISIONAL" : node.status === "validated" ? "VALIDATED" : "HUMAN ACCEPTED";
-      textSVG(`${meta} · ${node.evidence_count} evidence`, { x: 24, y: 65, class: "node-meta" }, group);
+      textSVG(groupedView() ? `${node.members.length} record${node.members.length===1?"":"s"} · ${node.locations.size} location${node.locations.size===1?"":"s"}` : `${meta} · ${node.evidence_count} evidence`, { x: 24, y: cardH-12, class: "node-meta" }, group);
       const title = element("title", {}, group); title.textContent = `${node.label}\n${statusText(node)}\n개념: ${node.canonical_name || node.canonical_concept_id || "미정규화"}`;
       if (/ambiguous|unresolved|review/i.test(node.normalization_status || "")) textSVG("!", { x: p.width - 15, y: 64, class: "unresolved-mark", "aria-label": "정규화 검토 필요" }, group);
-      group.addEventListener("click", (e) => { if (state.drag?.moved) return; e.stopPropagation(); select("node", node.id); });
-      group.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select("node", node.id); } });
+      group.addEventListener("click", (e) => { if (state.drag?.moved) return; e.stopPropagation(); groupedView() ? showConceptGroup(node.id) : select("node", node.id); });
+      group.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); groupedView() ? showConceptGroup(node.id) : select("node", node.id); } });
     }
     requestAnimationFrame(fitGraph);
   }
@@ -237,7 +346,15 @@ function initializeMatdreamsChart() {
   }
   function highlight() {
     const selected = state.selected; const nearNodes = new Set(ids(state.path?.node_ids)), nearEdges = new Set(ids(state.path?.edge_ids));
-    if (selected?.kind === "node") {
+    if (state.projection && selected) {
+      const key = selected.kind === "node" ? state.projection.membership.get(selected.id) : selected.id;
+      if (selected.kind !== "edge") nearNodes.add(key);
+      for (const e of state.filteredEdges) {
+        if (selected.kind === "edge" ? e.id === key : e.source === key || e.target === key) {
+          nearNodes.add(e.source); nearNodes.add(e.target); nearEdges.add(e.id);
+        }
+      }
+    } else if (selected?.kind === "node") {
       nearNodes.add(selected.id);
       if (["Property", "Performance"].includes(state.nodes.get(selected.id)?.type)) {
         for (const id of trace([selected.id], state.filteredEdges, "backward")) nearNodes.add(id);
@@ -245,7 +362,7 @@ function initializeMatdreamsChart() {
       } else for (const edge of state.filteredEdges) if (edge.source === selected.id || edge.target === selected.id) { nearNodes.add(edge.source); nearNodes.add(edge.target); nearEdges.add(edge.id); }
     }
     if (selected?.kind === "edge") { const edge = state.edges.get(selected.id); if (edge) { nearEdges.add(edge.id); nearNodes.add(edge.source); nearNodes.add(edge.target); } }
-    document.querySelectorAll(".node").forEach((el) => { const id = el.dataset.id; el.classList.toggle("selected", selected?.kind === "node" && selected.id === id); el.classList.toggle("neighbor", !!(selected || state.path) && nearNodes.has(id)); el.classList.toggle("dim", !!(selected || state.path) && !nearNodes.has(id)); });
+    document.querySelectorAll(".node").forEach((el) => { const id = el.dataset.id; el.classList.toggle("selected", ["group","node"].includes(selected?.kind) && selected.id === id); el.classList.toggle("neighbor", !!(selected || state.path) && nearNodes.has(id)); el.classList.toggle("dim", !!(selected || state.path) && !nearNodes.has(id)); });
     document.querySelectorAll(".edge").forEach((el) => { const id = el.dataset.id; el.classList.toggle("selected", !!(selected || state.path) && nearEdges.has(id)); el.classList.toggle("focused", selected?.kind === "edge" && selected.id === id); el.classList.toggle("path-highlight", ids(state.path?.edge_ids).includes(id)); el.classList.toggle("dim", !!(selected || state.path) && !nearEdges.has(id)); });
   }
   const reviewLabels = {approved:"범위별 승인",held:"보류 / 미해결",correction_requested:"수정 요청",rejected:"기각",pending:"새 검토 대기"};
@@ -318,6 +435,7 @@ function initializeMatdreamsChart() {
     const source = state.sources.get(record.source_ids[0]);
     const panel = $("inspectorContent");
     const id = record.id;
+    if (state.demo) panel.closest(".inspector").scrollTop=0;
     panel.innerHTML = `<span class="detail-type">${escaped(kind === "edge" ? record.relation : record.type)}</span><h2 class="detail-heading">${escaped(record.label || record.relation)}</h2><p>원문 근거를 확인하는 중입니다.</p>`;
     try {
       const response = await fetch(`./data/papers/${encodeURIComponent(source.paper_id)}.json`);
@@ -331,20 +449,24 @@ function initializeMatdreamsChart() {
                       conditions:proof.condition_ids.map(key => paper.conditions[key])};
       if (state.selected?.kind !== kind || state.selected.id !== id) return;
       const original = detail.record;
+      const checked = state.graph.checked_examples?.[source.paper_id]?.relations[id];
+      const pageLink = () => "https://doi.org/" + encodeURI(source.doi);
+      const checkedCard = checked ? `<section class="checked-result"><span class="eyebrow">${escaped(checked.kind)}</span><h2>${escaped(checked.label)}</h2><p>${escaped(checked.detail)}</p><a href="${escaped(pageLink(checked.page))}">Publisher · PDF p. ${checked.page} · ${escaped(checked.locator)} ↗</a></section>` : "";
+      const history = record.review_display?.status || detail.review_status || record.status;
       const observations = original.data?.numerical_observations || [];
       const evidence = detail.evidence.map(e => {
         const page = e.page_number || e.page;
-        return `<div class="evidence-card"><strong>PDF page ${escaped(page)}</strong><p>${escaped(e.locator)} · ${escaped(e.bbox)}</p></div>`;
+        return `<div class="evidence-card"><strong>PDF page ${escaped(page)}</strong><p>${escaped(e.locator)} · ${escaped(Object.values(e.bbox || {}).length ? [e.bbox.xMin,e.bbox.yMin,e.bbox.xMax,e.bbox.yMax].map(v=>Number(v).toFixed(1)).join(", ") : "")}</p></div>`;
       }).join("");
-      const conditions = detail.conditions.map(c => dataList({[c.kind]: c.status})).join("");
-      panel.innerHTML = `<span class="detail-type">${escaped(kind === "edge" ? record.relation : record.type)}</span><h2 class="detail-heading">${escaped(original.label || original.predicate_raw || original.relation)}</h2>
-        <p class="badge provisional">PROVISIONAL · 별도 모델 평가</p>
-        <p>인간 검토 미실시 · 개별 시편 동일성 미확인 · 물리적 검증 미실시</p>
+      const conditions = detail.conditions.map(c => c.kind ? dataList({[c.kind]: c.status}) : conditionsHTML(c)).join("");
+      panel.innerHTML = `${checkedCard}<span class="detail-type">${escaped(kind === "edge" ? record.relation : record.type)}</span><h2 class="detail-heading">${escaped(original.label || original.predicate_raw || original.relation)}</h2>
+        <p class="badge provisional">${escaped(history)} · ${escaped(original.human_acceptance === "not_reviewed" ? "human review pending" : original.human_acceptance || record.status)}</p>
+        ${checked ? "<p>Source compared for this selection · Codex</p>" : ""}
         ${kind === "edge" ? `<section class="detail-section"><h3>기록된 관계 방향</h3><div class="relation-link"><button data-select-node="${escaped(record.source)}">${escaped(nodeName(record.source))}</button><span>→</span><button data-select-node="${escaped(record.target)}">${escaped(nodeName(record.target))}</button></div></section>` : conceptIdentityHTML(record)}
-        ${kind === "node" && ["Property", "Performance"].includes(record.type) ? `<button data-backward="${escaped(id)}">역방향 탐색</button>` : ""}
-        ${kind === "node" && record.type === "Processing" ? "<button id='corpusForward'>공정에서 순방향 탐색</button>" : ""}
+        ${!state.demo && kind === "node" && ["Property", "Performance"].includes(record.type) ? `<button data-backward="${escaped(id)}">역방향 탐색</button>` : ""}
+        ${!state.demo && kind === "node" && record.type === "Processing" ? "<button id='corpusForward'>공정에서 순방향 탐색</button>" : ""}
         <section class="detail-section"><h3>출처 논문</h3>${sourceHTML(source)}</section>
-        <section class="detail-section"><h3>보고된 조성 및 조건</h3>${conditions}${observations.length ? rawDetails(observations, "원문 정량 관측과 단위") : ""}</section>
+        <section class="detail-section"><h3>보고된 조성 및 조건</h3>${conditions}${source.record_layer ? rawDetails(detail.nodes, "Endpoint values, specimen and stage") : ""}${observations.length ? rawDetails(observations, "원문 정량 관측과 단위") : ""}</section>
         <section class="detail-section"><h3>Source locations · ${detail.evidence.length}</h3>${evidence}</section>
         <section class="detail-section"><h3>검증 및 적용 범위</h3>${dataList({material_system:original.material_system, finding_origin:original.finding_origin, direction:original.direction, limitation:original.limitation})}${rawDetails(original, "Published record and review status")}</section>`;
       panel.querySelectorAll("[data-select-node]").forEach(b => b.onclick = () => select("node", b.dataset.selectNode));
@@ -364,6 +486,7 @@ function initializeMatdreamsChart() {
   }
   function select(kind, id) {
     const record = kind === "node" ? state.nodes.get(id) : state.edges.get(id); if (!record) return;
+    if (state.demoRequested && !compositionAllows(record)) return;
     state.selected = { kind, id }; $("clearSelection").hidden = false; highlight();
     if (state.graph.corpus_preview) {
       renderCorpusEvidence(kind, record);
@@ -382,7 +505,7 @@ function initializeMatdreamsChart() {
     if (kind === "edge") html += `<section class="detail-section"><h3>연결된 기록</h3><div class="relation-link"><button data-select-node="${escaped(record.source)}">${escaped(state.nodes.get(record.source)?.label || record.source)}</button><span>→</span><button data-select-node="${escaped(record.target)}">${escaped(state.nodes.get(record.target)?.label || record.target)}</button></div><p>${escaped(record.relation)}</p><p class="small-note">방향은 원본의 관계 또는 맥락을 나타냅니다. 공정의 인과 효과나 재료 설계 권고로 해석하지 않습니다.</p></section>`;
     if (kind === "node") html += `<div class="selected-actions"><button data-focus-node="${escaped(id)}">연결 근거 강조</button>${["Property", "Performance"].includes(record.type) ? `<button data-backward="${escaped(id)}">역방향 탐색</button>` : ""}</div>`;
     if (isProvisional(record)) html += '<div class="notice">이 항목은 역사적 잠정 기록입니다. 구조적으로 표시 가능하다는 사실이 과학적 정확성이나 인간 승인을 의미하지 않습니다.</div>';
-    if (record.data) html += `<section class="detail-section"><h3>${kind === "node" && record.type === "Processing" ? "공정 기록" : "기록된 값"}</h3>${conciseData(record)}</section>`;
+    if (record.data) html += `<section class="detail-section"><h3>${!state.demo && kind === "node" && record.type === "Processing" ? "공정 기록" : "기록된 값"}</h3>${conciseData(record)}</section>`;
     if (conditionRecords.length) html += `<section class="detail-section"><h3>처리 / 측정 조건</h3>${mergedConditionsHTML(conditionRecords)}</section>`;
     else html += '<section class="detail-section"><h3>처리 / 측정 조건</h3><p class="small-note">별도 조건 기록이 연결되지 않았습니다. 원본 근거의 상세 필드를 확인하세요.</p></section>';
     html += `<section class="detail-section"><h3>원문 / 원본 근거 <span class="muted">${evidenceRecords.length}</span></h3>${evidenceRecords.length ? evidenceRecords.map(evidenceHTML).join("") : '<p class="small-note">별도 근거 레코드가 없습니다. 아래 provenance를 확인하세요.</p>'}</section>`;
@@ -403,7 +526,7 @@ function initializeMatdreamsChart() {
   function clearSelection() { state.selected = null; $("inspectorContent").innerHTML = emptyInspector; $("clearSelection").hidden = true; highlight(); }
   function setMode(mode) {
     state.corpusForward = "";
-    if (state.view !== "instances") switchView("instances");
+    if (state.view !== "instances" && !groupedView()) switchView("instances");
     state.mode = mode;
     for (const m of ["beginner", "expert"]) { $(`${m}Mode`).classList.toggle("active", m === mode); $(`${m}Mode`).setAttribute("aria-pressed", String(m === mode)); }
     $("modeHint").textContent = mode === "expert" ? "목표 물성 / 성능에서 시작해 기록된 선행 연결을 역방향으로 조회합니다." : "재료계를 선택해 문헌에 기록된 연결을 탐색합니다.";
@@ -411,7 +534,7 @@ function initializeMatdreamsChart() {
     updateOptions(); applyFilters();
   }
   function resetFilters() {
-    clearPath(); switchView("instances");
+    clearPath(); switchView(state.graph.corpus_preview ? "concepts" : "instances");
     $("materialFilter").value = ""; $("specimenFilter").value = ""; $("propertyFilter").value = ""; $("searchInput").value = ""; $("validatedFilter").checked = true; $("provisionalFilter").checked = true;
     state.mode = "beginner"; updateOptions(!composition.selected.size); setMode("beginner"); clearSelection();
   }
@@ -454,23 +577,26 @@ function initializeMatdreamsChart() {
     renderConcepts(); renderReviewQueue();
   }
   function switchView(view) {
+    if (view === "catalog" && state.demoRequested) view = "concepts";
+    if (state.view !== view) clearSelection();
     state.view = view;
+    if (view === "catalog") renderConcepts();
     for (const [name, id] of [["instances", "instanceView"], ["concepts", "conceptView"], ["review", "reviewView"]]) {
       $(id).classList.toggle("active", view === name); $(id).setAttribute("aria-pressed", String(view === name));
     }
-    $("graphCanvas").hidden = view !== "instances";
-    $("pathToolbar").hidden = view !== "instances";
+    $("graphCanvas").hidden = view !== "instances" && !groupedView();
+    $("pathToolbar").hidden = !!state.graph.corpus_preview || view !== "instances";
     $("pathBanner").hidden = view !== "instances" || !state.path;
-    $("conceptPanel").hidden = view !== "concepts";
+    $("conceptPanel").hidden = view !== "catalog" && (view !== "concepts" || groupedView());
     $("reviewPanel").hidden = view !== "review";
-    if (view === "instances") requestAnimationFrame(fitGraph);
-    else { $("viewModeLabel").textContent = view === "concepts" ? "CONCEPT / INSTANCE NORMALIZATION" : "SCIENTIFIC EDGE AUDIT"; $("viewTitle").textContent = view === "concepts" ? "정규 개념과 구분된 실험 기록" : "인간 검토 대기열"; $("viewCount").textContent = view === "concepts" ? `${state.concepts.size} 개념 · ${state.nodes.size} 인스턴스` : `${state.packets.size} 표본 · 228개 전체 감사`; }
-    if (view === "instances") applyFilters();
+    if (view === "instances" || groupedView()) requestAnimationFrame(fitGraph);
+    else { $("viewModeLabel").textContent = view !== "review" ? "CONCEPT / INSTANCE NORMALIZATION" : "SCIENTIFIC EDGE AUDIT"; $("viewTitle").textContent = view !== "review" ? "정규 개념과 구분된 실험 기록" : "인간 검토 대기열"; $("viewCount").textContent = view !== "review" ? `${state.concepts.size} 개념 · ${state.nodes.size} 인스턴스` : `${state.packets.size} 표본 · 228개 전체 감사`; }
+    if (view === "instances" || groupedView()) applyFilters();
   }
   function renderConcepts() {
-    if (!state.graph) return;
+    if (!state.graph || (state.graph.corpus_preview && state.view !== "catalog")) return;
     const n = state.graph.normalization || {}, query = $("conceptSearch").value.trim().toLowerCase(), type = $("conceptType").value;
-    const concepts = [...state.concepts.values()].filter(c => (!composition.selected.size || ids(c.instance_ids).some(id => compositionAllows(state.nodes.get(id) || state.edges.get(id)))) && (!type || (c.type || c.concept_type) === type) && (!query || [conceptName(c), ...ids(c.original_expressions), ...ids(c.accepted_aliases)].join(" ").toLowerCase().includes(query)))
+    const concepts = [...state.concepts.values()].filter(c => ((!composition.selected.size && !state.graph.corpus_preview) || ids(c.instance_ids).some(id => compositionAllows(state.nodes.get(id) || state.edges.get(id)))) && (!type || (c.type || c.concept_type) === type) && (!query || [conceptName(c), ...ids(c.original_expressions), ...ids(c.accepted_aliases)].join(" ").toLowerCase().includes(query)))
       .sort((a, b) => ids(b.instance_ids).length - ids(a.instance_ids).length || conceptName(a).localeCompare(conceptName(b)));
     const nodeConcepts = [...state.concepts.values()].filter(c => c.type !== "Relation" && ids(c.instance_ids).length).length;
     $("normalizationMetrics").innerHTML = `<span><strong>${state.nodes.size}</strong> 원본 노드 언급</span><span><strong>${nodeConcepts}</strong> 인스턴스 보유 개념</span><span><strong>${state.nodes.size}</strong> 구분된 인스턴스</span><span class="small-note">개념 수 감소는 정확도 향상의 증거가 아닙니다.</span>`;
@@ -492,7 +618,7 @@ function initializeMatdreamsChart() {
   }
   function openConcept(id) {
     const c = state.concepts.get(id); if (!c) return;
-    $("conceptSearch").value = conceptName(c); $("conceptType").value = ""; renderConcepts(); switchView("concepts");
+    $("conceptSearch").value = conceptName(c); $("conceptType").value = ""; renderConcepts(); switchView(state.graph.corpus_preview ? "catalog" : "concepts");
     const card = [...$("conceptList").querySelectorAll("details")].find(d => d.dataset.conceptId === id);
     if (card) { card.open = true; card.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
     announce(`${conceptName(c)} 개념의 개별 인스턴스를 펼쳤습니다.`);
@@ -508,7 +634,7 @@ function initializeMatdreamsChart() {
   function conceptIdentityHTML(node) {
     const c = state.concepts.get(node.canonical_concept_id);
     if (!c) return "";
-    return `<section class="detail-section concept-identity"><h3>정규 개념 / 실험 인스턴스</h3><button data-show-concept="${escaped(c.id)}" class="concept-link">${escaped(conceptName(c))} <span>${ids(c.instance_ids).length} 인스턴스</span></button><p>현재 선택은 이 시편의 개별 기록입니다. 개념이 같아도 서로 다른 실험은 연결하지 않습니다.</p>${dataList({ "instance ID": node.id, "원본 표현": node.data?.raw_operation || node.data?.raw_quantity || node.label, "정규화 상태": node.normalization_status })}</section>`;
+    return `<section class="detail-section concept-identity"><h3>정규 개념 / 실험 인스턴스</h3><button data-show-concept="${escaped(c.id)}" class="concept-link">${escaped(conceptName(c))} <span>${ids(c.instance_ids).filter(id=>compositionAllows(state.nodes.get(id) || state.edges.get(id))).length} 인스턴스</span></button><p>현재 선택은 이 시편의 개별 기록입니다. 개념이 같아도 서로 다른 실험은 연결하지 않습니다.</p>${dataList({ "instance ID": node.id, "원본 표현": node.data?.raw_operation || node.data?.raw_quantity || node.label, "정규화 상태": node.normalization_status })}</section>`;
   }
   function applicabilityHTML(record, endpoints) {
     const sourceIDs = [...new Set(ids(record.source_ids))], specimenIDs = [...new Set(endpoints.flatMap(specimenIds))];
@@ -546,6 +672,7 @@ function initializeMatdreamsChart() {
   }
   function compositionAllows(record) {
     if (!record) return false;
+    if (state.demoRequested && !state.demoIds?.has(record.id)) return false;
     if (!composition.index) return true;
     const sources = ids(record.source_ids?.length ? record.source_ids : record.source_id);
     const allowedSource = id => composition.paperIDs.has(composition.index.source_to_paper?.[id] || id);
@@ -557,8 +684,15 @@ function initializeMatdreamsChart() {
     const exactSourceEvidence = ids(record.evidence_ids).some(id => { const e=state.evidence.get(id);return e && allowedSource(e.source_id) && e.quote_exact_match && e.quote; });
     return sources.length > 0 && sources.every(allowedSource) && exactSourceEvidence;
   }
+  const numericPaperOrder = new Intl.Collator("en", {numeric:true, sensitivity:"variant"});
+  function comparePaperIds(a, b) {
+    const paperId = id => String(state.sources.get(id)?.paper_id ?? String(id).replace(/^src:/, ""));
+    const x = paperId(a), y = paperId(b);
+    const byKind = Number(!/^\d/.test(x)) - Number(!/^\d/.test(y));
+    return byKind || numericPaperOrder.compare(x, y) || x.localeCompare(y) || String(a).localeCompare(String(b));
+  }
   function matchCompositions(symbols = [...composition.selected], mode = composition.mode) {
-    const entries = records(composition.index?.entries).filter(e => e.source_role === "original_experiment");
+    const entries = records(composition.index?.entries).filter(e => e.source_role === "original_experiment").sort((a,b) => comparePaperIds(a.paper_ids[0], b.paper_ids[0]));
     if (!symbols.length) return entries;
     return entries.filter(e => e.indexable === true && (mode === "AND" ? symbols.every(s => e.elements.includes(s)) : symbols.some(s => e.elements.includes(s))));
   }
@@ -588,8 +722,8 @@ function initializeMatdreamsChart() {
     $("referenceMetadata").innerHTML = `${dataList({"참조 원소":elements.length,"등록 논문 분모":denominator,"빈도 범위":"원문으로 뒷받침된 실험 조성 · 논문별 중복 제거","선택 기본값":"AND · 하나의 공통 조성에 모든 선택 원소","후보 범위":"일치 논문의 전체 근거 · 재료·시편·상태 필터가 표시 범위를 추가로 제한"})}${rawDetails(metadata,"원소 데이터 버전·URL·검색일·SHA256·색상 정책")}${rawDetails(composition.index.corpus,"색인된 논문 범위")}${rawDetails(extension.policy || {},"과학적 필터링 정책")}`;
     renderIndexReview();
     window.MatdreamsCompositionExplorer = Object.freeze({
-      match: (symbols, mode="AND") => { const matches=matchCompositions(symbols,mode);return {composition_ids:matches.map(e=>e.id),paper_ids:[...new Set(matches.flatMap(e=>e.paper_ids))].sort()}; },
-      state: () => ({selected:[...composition.selected], mode:composition.mode, paper_ids:[...composition.paperIDs].sort(), composition_ids:composition.matches.map(e=>e.id), visible_node_ids:[...state.positions.keys()],visible_edge_ids:state.filteredEdges.filter(e=>state.positions.has(e.source)&&state.positions.has(e.target)).map(e=>e.id)}),
+      match: (symbols, mode="AND") => { const matches=matchCompositions(symbols,mode);return {composition_ids:matches.map(e=>e.id),paper_ids:[...new Set(matches.flatMap(e=>e.paper_ids))].sort(comparePaperIds)}; },
+      state: () => ({selected:[...composition.selected], mode:composition.mode, paper_ids:[...composition.paperIDs].sort(comparePaperIds), composition_ids:composition.matches.map(e=>e.id), visible_node_ids:[...state.positions.keys()],visible_edge_ids:state.filteredEdges.filter(e=>state.positions.has(e.source)&&state.positions.has(e.target)).map(e=>e.id)}),
       referenceColor: (symbol,n,N=denominator) => matdreamsElementColor(composition.elements.get(symbol),n,N)
     });
   }
@@ -644,7 +778,7 @@ function initializeMatdreamsChart() {
     updateOptions(); renderPeriodicTable();renderCompositionResults();renderElementDetails(composition.focus);
     renderConcepts();renderReviewQueue();
     for(const option of $("pathSelect").options){const path=state.paths.get(option.value);option.disabled=!!path && !ids(path.node_ids).every(id=>compositionAllows(state.nodes.get(id)));}
-    switchView("instances");
+    switchView(state.graph.corpus_preview ? "concepts" : "instances");
     announce(`${[...composition.selected].join(" · ") || "전체 원소"}, ${composition.mode}. ${composition.paperIDs.size}개 논문, ${composition.matches.length}개 조성 기록.`);
   }
   function renderCompositionResults() {
@@ -654,7 +788,7 @@ function initializeMatdreamsChart() {
     $("elementChips").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>toggleElement(b.dataset.removeElement)));
     for(const mode of ["AND","OR"]){const b=$(mode==="AND"?"elementAnd":"elementOr");b.classList.toggle("active",composition.mode===mode);b.setAttribute("aria-pressed",String(composition.mode===mode));}
     $("compositionScope").textContent=`논문 단위 보기 · 후보 범위는 일치 논문의 전체 근거입니다. 아래 재료·시편·상태 필터가 표시 범위를 추가로 좁힙니다. ${composition.mode==="AND"?"선택 원소 모두가 하나의 공통 조성에 있어야 합니다.":"선택 원소 중 하나 이상이 조성에 있으면 일치합니다."}`;
-    $("matchingPaperList").innerHTML=[...composition.paperIDs].sort().map(id=>{
+    $("matchingPaperList").innerHTML=[...composition.paperIDs].sort(comparePaperIds).map(id=>{
       const source=state.sources.get(id)||{},entries=composition.matches.filter(e=>e.paper_ids.includes(id));
       const pdf = "";
       return `<article class="matching-paper" data-source-id="${escaped(id)}"><h3>${escaped(source.title||`Paper ${source.paper_id||id}`)}</h3><p>${escaped(id)} · ${safeLink(source.doi?`https://doi.org/${source.doi}`:"",source.doi||"DOI 기록 참조")} · ${entries.length}개 조성</p>${pdf}<details><summary>원본 조성 기록 ${entries.length}개</summary>${entries.map(e=>`<button type="button" data-composition-node="${escaped(e.original_node_id)}" data-composition-edge="${escaped(e.original_edge_id)}"><strong>${escaped(e.original_expression||nodeName(e.original_node_id))}</strong><span>${escaped(e.specimen_id)} · ${escaped(e.elements.join(" · "))}</span></button>`).join("")}</details></article>`;
@@ -682,18 +816,51 @@ function initializeMatdreamsChart() {
   }
   function setCorpusSources(selected = "") {
     const papers = [...state.sources.values()].filter(s => !composition.selected.size || composition.paperIDs.has(s.id));
-    setOptions($("corpusSource"), papers.map(s => [s.id, `${s.paper_id} · ${short(s.title, 75)}`]), "모든 논문", selected);
+    setOptions($("corpusSource"), papers.sort((a,b)=>comparePaperIds(a.id,b.id)).map(s => [s.id, `${s.paper_id} · ${short(s.title, 75)}`]), "모든 논문", selected);
   }
   function initializeCorpus() {
     const m = state.graph.corpus_preview;
     const params = new URLSearchParams(location.search);
-    const paper = params.has("paper") ? params.get("paper") : state.graph.default_view.source;
+    state.demoRequested = params.has("demo");
+    state.demoPaper = params.get("demo");
+    state.demo = state.graph.checked_examples?.[state.demoPaper];
+    if (state.demoRequested) {
+      state.demoIds = new Set();
+      for (const key of Object.keys(state.demo?.relations || {})) {
+        const edge=state.edges.get(key);
+        if (edge) [key,edge.source,edge.target].forEach(id=>state.demoIds.add(id));
+      }
+      document.body.classList.add("checked-demo");
+      $("corpusSource").disabled = true;
+      $("reviewView").hidden = true;
+      $("inspectorContent").innerHTML = state.demo ? `<span class="eyebrow">PAPER ${escaped(state.demoPaper)}</span><h2>${escaped(state.demo.title)}</h2><p>${escaped(state.demo.scope)}</p><p>Select a concept or arrow to inspect the reported comparison.</p>` : "This source-checked selection is unavailable.";
+    }
+    if (state.demo) {
+      $("viewModeLabel").lang="en";
+      $("conceptView").firstChild.textContent = "Concepts ";
+      $("instanceView").textContent = "Individual records";
+      $("clearSelection").textContent = "Clear";
+      $("graphHint").textContent = "Scroll to zoom · drag to pan · select a concept or relation";
+      $("partialNotice").parentElement.hidden = true;
+      $("inspectorContent").innerHTML = `<span class="eyebrow">EXPERIMENT</span><h2>${escaped(state.demo.scope)}</h2>
+        <h3>Reported relations</h3>${Object.entries(state.demo.relations).map(([id,r]) =>
+        `<button class="instance-row" data-checked-edge="${escaped(id)}"><strong>${escaped(r.label)}</strong><small>${escaped(r.kind)} · p. ${r.page}</small></button>`).join("")}`;
+      $("inspectorContent").addEventListener("click", event => {
+        const b = event.target.closest("[data-checked-edge]");
+        if (b) select("edge", b.dataset.checkedEdge);
+      });
+    }
+    if (state.demoRequested) emptyInspector = $("inspectorContent").innerHTML;
+    const paper = state.demoRequested ? "src:"+state.demoPaper : params.has("paper") ? params.get("paper") : state.graph.default_view.source;
     setCorpusSources(paper);
     $("corpusSource").onchange = () => {
       clearPath(); clearSelection(); $("materialFilter").value = ""; $("propertyFilter").value = "";
-      updateOptions(); renderConcepts(); switchView("instances");
+      updateOptions(); renderConcepts(); switchView("concepts");
     };
     $("corpusCoverage").textContent = `전체 ${m.corpus_papers}편 · 잠정 관계 ${m.corpus_relations.toLocaleString()}건 | 그래프 탐색 ${m.chart_papers}편 · ${m.chart_relations.toLocaleString()}건 | 원문 원소 조합 ${m.composition_papers}편 | 미확정 ${m.unresolved_candidates}건 · 표시 불가 ${m.undisplayable_relations}건 | 신규 인간 검토 ${m.new_human_reviewed_relations}건`;
+    if (m.semantic_papers) {
+      $("corpusCoverage").textContent = `Indexed sources: ${m.corpus_papers} · With relations: ${m.chart_papers} · Relations: ${m.chart_relations.toLocaleString()} · Literature layer: ${m.semantic_papers} papers / ${m.semantic_relations.toLocaleString()} relations`;
+    }
     $("corpusCoverage").title = `${m.version}\nCheckpoint SHA-256 ${m.checkpoint_sha256}\nRuntime SHA-256 ${m.runtime_sha256}`;
     $("snapshotLabel").textContent = `Corpus checkpoint · ${m.checkpoint_sha256.slice(0, 12)}`;
     $("snapshotLabel").title = m.checkpoint_sha256;
@@ -713,7 +880,10 @@ function initializeMatdreamsChart() {
       state.graph = data;
       for (const field of ["nodes", "edges", "evidence", "sources", "specimens", "conditions"]) state[field] = new Map(records(data[field]).map((r) => [r.id, r]));
       initializeComposition(); initializeScience(); setSummary();
-      if (data.corpus_preview) initializeCorpus();
+      if (data.corpus_preview) {
+        initializeCorpus(); switchView("concepts");
+        if (state.demoRequested) requestAnimationFrame(() => $("systemGraph").scrollIntoView());
+      }
       updateOptions(!data.corpus_preview); applyFilters(); $("loadingState").hidden = true;
       if (data.default_view?.selected_node_id && state.filtered.some((n) => n.id === data.default_view.selected_node_id)) select("node", data.default_view.selected_node_id);
       const requested=new URLSearchParams(location.search).get("reviewTarget");
@@ -738,11 +908,11 @@ function initializeMatdreamsChart() {
       }
     } catch (err) { $("loadingState").hidden = true; $("errorState").hidden = false; $("errorText").textContent = err.message || "연결 오류"; $("viewTitle").textContent = "데이터 연결 확인 필요"; announce("그래프를 불러오지 못했습니다."); }
   }
-  $("materialFilter").addEventListener("change", () => { clearPath(); if (state.view !== "instances") switchView("instances"); $("specimenFilter").value = ""; $("propertyFilter").value = ""; updateOptions(); applyFilters(); });
-  $("specimenFilter").addEventListener("change", () => { clearPath(); if (state.view !== "instances") switchView("instances"); $("propertyFilter").value = ""; updateOptions(); applyFilters(); });
-  $("propertyFilter").addEventListener("change", () => { clearPath(); if (state.view !== "instances") switchView("instances"); applyFilters(); });
-  $("validatedFilter").addEventListener("change", () => { switchView("instances"); applyFilters(); }); $("provisionalFilter").addEventListener("change", () => { switchView("instances"); applyFilters(); });
-  let searchTimer; $("searchInput").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { if (state.view !== "instances") switchView("instances"); applyFilters(); }, 120); });
+  $("materialFilter").addEventListener("change", () => { clearPath(); if (state.view !== "instances" && !groupedView()) switchView("instances"); $("specimenFilter").value = ""; $("propertyFilter").value = ""; updateOptions(); applyFilters(); });
+  $("specimenFilter").addEventListener("change", () => { clearPath(); if (state.view !== "instances" && !groupedView()) switchView("instances"); $("propertyFilter").value = ""; updateOptions(); applyFilters(); });
+  $("propertyFilter").addEventListener("change", () => { clearPath(); if (state.view !== "instances" && !groupedView()) switchView("instances"); applyFilters(); });
+  $("validatedFilter").addEventListener("change", () => { if (!groupedView()) switchView("instances"); applyFilters(); }); $("provisionalFilter").addEventListener("change", () => { if (!groupedView()) switchView("instances"); applyFilters(); });
+  let searchTimer; $("searchInput").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { if (state.view !== "instances" && !groupedView()) switchView("instances"); applyFilters(); }, 120); });
   $("beginnerMode").addEventListener("click", () => setMode("beginner")); $("expertMode").addEventListener("click", () => setMode("expert"));
   $("resetFilters").addEventListener("click", resetFilters); $("emptyReset").addEventListener("click", resetFilters); $("clearSelection").addEventListener("click", clearSelection); $("retryButton").addEventListener("click", loadGraph);
   $("zoomIn").addEventListener("click", () => zoom(1.25)); $("zoomOut").addEventListener("click", () => zoom(.8)); $("fitGraph").addEventListener("click", fitGraph);
